@@ -1,5 +1,15 @@
 # Changelog — TSL Telephony
 
+## [1.1.0] — 2026-12-27
+### Added & Changed
+- **Full Native Android SMS App (`android-client`)**:
+  - Launches directly into **TSL Messages** (no redundant local password lock) and prompts to become the device's **Default SMS App** (`RoleManager.ROLE_SMS`).
+  - Full SMS inbox (`content://sms`) with instant search, unread badges, contact name resolution, New Message composer, real-time conversation chat threads, dual-SIM 1 / SIM 2 send switcher, **Save Contact / View Contact**, **Dial / Call**, copy & delete message/thread.
+  - Native high-priority incoming SMS notifications with **Direct Quick Reply** (`RemoteInput`) and **Mark as Read** actions; persists incoming `SMS_DELIVER` into `content://sms/inbox` while simultaneously streaming replies to the TSL Telephony server.
+  - Full **Contacts** directory tab with search & `+ Add Contact`.
+  - All TSL Telephony server, gateway telemetry, dual-SIM cards, live dispatch logs, and GitHub self-update controls cleanly encapsulated under the **TSL SYSTEM** tab.
+  - API-triggered OTPs with `delete_after_send: true` bypass SMS inbox persistence and purge immediately; normal user & marketing messages save natively in conversations.
+
 ## [1.0.1] — 2026-12-27
 ### Added
 - **Official Full API Reference View**: View all 36 REST & WebSocket endpoints at once with instant search, category filter pills, quick directory index table, full parameter tables, request/response JSON examples, error codes, and 1-click jump to the Interactive Playground.

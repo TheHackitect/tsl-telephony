@@ -160,7 +160,7 @@ export default function App() {
             </div>
             <div>
               <div className="font-bold text-sm tracking-tight">TSL Telephony</div>
-              <div className="text-[10px] text-cyan-400 font-mono">v1.0.1 • SMS Ecosystem</div>
+              <div className="text-[10px] text-cyan-400 font-mono">v1.1.0 • SMS Ecosystem</div>
             </div>
           </div>
           <button onClick={() => setMobileMenu(false)} className="lg:hidden p-1 text-slate-400"><X className="w-5 h-5" /></button>

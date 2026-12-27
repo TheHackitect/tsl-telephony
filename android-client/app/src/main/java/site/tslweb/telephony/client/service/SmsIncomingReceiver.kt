@@ -6,11 +6,12 @@ import android.content.Intent
 import android.provider.Telephony
 import site.tslweb.telephony.client.core.SimInspector
 import site.tslweb.telephony.client.core.SmsDeleter
+import site.tslweb.telephony.client.core.SmsNotifier
+import site.tslweb.telephony.client.core.SmsRepository
 import java.util.concurrent.ConcurrentHashMap
 
 class SmsIncomingReceiver : BroadcastReceiver() {
     companion object {
-        // Prevent duplicate ingestion when both SMS_DELIVER and SMS_RECEIVED fire for the Default SMS App
         private val recentKeys = ConcurrentHashMap<String, Long>()
     }
 
@@ -19,8 +20,9 @@ class SmsIncomingReceiver : BroadcastReceiver() {
         if (action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION && action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) {
             return
         }
-        // If we are Default SMS App, rely on SMS_DELIVER and skip duplicate SMS_RECEIVED
-        if (action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION && SmsDeleter.isDefaultSmsApp(context)) {
+        val isDef = SmsDeleter.isDefaultSmsApp(context)
+        // When we are Default SMS App, handle SMS_DELIVER only (skip duplicate SMS_RECEIVED)
+        if (action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION && isDef) {
             return
         }
 
@@ -30,7 +32,6 @@ class SmsIncomingReceiver : BroadcastReceiver() {
         val subId = intent.getIntExtra("subscription", intent.getIntExtra("android.telephony.extra.SUBSCRIPTION_INDEX", -1))
         val simSlot = SimInspector.resolveSlotForSubId(context, subId)
 
-        // Group multipart PDUs by originating address
         val grouped = LinkedHashMap<String, StringBuilder>()
         for (msg in messages) {
             val from = msg.displayOriginatingAddress ?: msg.originatingAddress ?: continue
@@ -46,6 +47,16 @@ class SmsIncomingReceiver : BroadcastReceiver() {
             if (body.isEmpty()) continue
             val dedupKey = "$from|$body"
             if (recentKeys.putIfAbsent(dedupKey, now) != null) continue
+
+            // As Default SMS App, persist into content://sms/inbox and raise rich native SMS notification
+            if (isDef && action == Telephony.Sms.Intents.SMS_DELIVER_ACTION) {
+                SmsRepository.insertInboxSms(context, from, body, subId, now)
+                SmsNotifier.notifyIncomingSms(context, from, body, subId)
+            } else {
+                SmsRepository.notifySmsDbChanged(context)
+            }
+
+            // Always sync inbound messages to enrolled TSL Telephony server for 2-Way Follow-Up & STOP guard
             TelephonyGatewayService.enqueueInboundSms(context, from, body, simSlot, subId)
         }
     }

@@ -19,7 +19,7 @@ export const INSTALL_BIN_PATH = '/opt/tsl-telephony/tsl-telephony-server';
 export const DATA_DIR = '/var/lib/tsl-telephony';
 export const SYSTEMD_UNIT_PATH = '/etc/systemd/system/tsl-telephony.service';
 export const SERVICE_NAME = 'tsl-telephony';
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.1.0';
 
 export function sanitizeDomain(domain: string): string {
   const clean = domain.trim().toLowerCase();

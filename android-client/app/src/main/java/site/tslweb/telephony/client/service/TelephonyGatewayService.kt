@@ -34,6 +34,7 @@ import site.tslweb.telephony.client.BuildConfig
 import site.tslweb.telephony.client.core.PersistentRootShell
 import site.tslweb.telephony.client.core.SimInspector
 import site.tslweb.telephony.client.core.SmsDeleter
+import site.tslweb.telephony.client.core.SmsRepository
 import site.tslweb.telephony.client.core.TelephonyCrypto
 import site.tslweb.telephony.client.core.TelephonyPrefs
 import site.tslweb.telephony.client.ui.MainActivity
@@ -99,6 +100,7 @@ class TelephonyGatewayService : Service() {
         }
 
         fun enqueueInboundSms(context: Context, from: String, body: String, simSlot: Int, subId: Int) {
+            if (!TelephonyPrefs(context).isEnrolled) return
             pendingInbound.add(
                 JSONObject().apply {
                     put("from", from)
@@ -114,6 +116,51 @@ class TelephonyGatewayService : Service() {
                 } else {
                     context.startService(intent)
                 }
+            }
+        }
+
+        fun resolveSmsManagerStatic(context: Context, subscriptionId: Int, simSlot: Int = 1): SmsManager {
+            var subId = subscriptionId
+            if (subId <= 0) {
+                val sims = SimInspector.listActiveSims(context)
+                subId = sims.firstOrNull { it.slotIndex == simSlot }?.subscriptionId
+                    ?: sims.firstOrNull()?.subscriptionId
+                    ?: -1
+            }
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val base = context.getSystemService(SmsManager::class.java)
+                if (subId > 0) base.createForSubscriptionId(subId) else base
+            } else {
+                @Suppress("DEPRECATION")
+                if (subId > 0) SmsManager.getSmsManagerForSubscriptionId(subId) else SmsManager.getDefault()
+            }
+        }
+
+        /**
+         * Sends a normal user-initiated SMS from the native SMS messenger UI / quick reply,
+         * and persists it into content://sms/sent when TSL Telephony is the Default SMS App.
+         */
+        fun sendDirectUserSms(context: Context, to: String, body: String, subId: Int): Pair<Boolean, String> {
+            val cleanTo = to.trim()
+            val cleanBody = body.trim()
+            if (cleanTo.isEmpty() || cleanBody.isEmpty()) return Pair(false, "Recipient and message required.")
+            return try {
+                val mgr = resolveSmsManagerStatic(context, subId)
+                val parts = mgr.divideMessage(cleanBody)
+                if (parts.size > 1) {
+                    mgr.sendMultipartTextMessage(cleanTo, null, parts, null, null)
+                } else {
+                    mgr.sendTextMessage(cleanTo, null, cleanBody, null, null)
+                }
+                if (SmsDeleter.isDefaultSmsApp(context)) {
+                    SmsRepository.insertSentSms(context, cleanTo, cleanBody, subId)
+                } else {
+                    SmsRepository.notifySmsDbChanged(context)
+                }
+                GatewayLiveState.log("User SMS sent -> $cleanTo")
+                Pair(true, "Message sent")
+            } catch (t: Throwable) {
+                Pair(false, t.message ?: "Failed to send SMS")
             }
         }
     }
@@ -333,23 +380,6 @@ class TelephonyGatewayService : Service() {
         }
     }
 
-    private fun resolveSmsManager(subscriptionId: Int, simSlot: Int): SmsManager {
-        var subId = subscriptionId
-        if (subId <= 0) {
-            val sims = SimInspector.listActiveSims(this)
-            subId = sims.firstOrNull { it.slotIndex == simSlot }?.subscriptionId
-                ?: sims.firstOrNull()?.subscriptionId
-                ?: -1
-        }
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val base = getSystemService(SmsManager::class.java)
-            if (subId > 0) base.createForSubscriptionId(subId) else base
-        } else {
-            @Suppress("DEPRECATION")
-            if (subId > 0) SmsManager.getSmsManagerForSubscriptionId(subId) else SmsManager.getDefault()
-        }
-    }
-
     private fun dispatchOutboundSms(
         messageId: String,
         to: String,
@@ -359,10 +389,10 @@ class TelephonyGatewayService : Service() {
         deleteAfterSend: Boolean,
     ) {
         if (messageId.isBlank() || to.isBlank() || body.isBlank()) return
-        GatewayLiveState.log("Sending SMS -> $to via SIM $simSlot (delete=$deleteAfterSend)")
+        GatewayLiveState.log("API SMS -> $to via SIM $simSlot (delete=$deleteAfterSend)")
 
         try {
-            val smsManager = resolveSmsManager(subscriptionId, simSlot)
+            val smsManager = resolveSmsManagerStatic(this, subscriptionId, simSlot)
             val sentAction = "site.tslweb.telephony.SENT.$messageId"
             val delivAction = "site.tslweb.telephony.DELIV.$messageId"
 
@@ -381,6 +411,9 @@ class TelephonyGatewayService : Service() {
                                 note = res.note
                                 if (deleted) prefs.deletedCount = prefs.deletedCount + 1
                                 GatewayLiveState.log("OTP purge ($to): deleted=$deleted ($note)")
+                            } else if (SmsDeleter.isDefaultSmsApp(this@TelephonyGatewayService)) {
+                                // Persist non-OTP follow-up/marketing SMS into the native SMS conversation DB
+                                SmsRepository.insertSentSms(this@TelephonyGatewayService, to, body, subscriptionId)
                             }
                             reportStatus(messageId, "sent", "", deleted, note)
                         } else {
