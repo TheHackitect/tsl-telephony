@@ -255,4 +255,38 @@ func TestTelephonyPoolOTPBulkAndConversations(t *testing.T) {
 	if resp.StatusCode != 200 || audRes["valid"] != true {
 		t.Fatalf("audit chain verify failed: %d %v", resp.StatusCode, audRes)
 	}
+
+	// 7. Verify Official API Documentation Endpoints (Catalog, OpenAPI 3.1, Markdown, and Multi-Page PDF)
+	resp, catRes := doReq(t, "GET", ts.URL+"/api/v1/docs/catalog", "", "", nil)
+	if resp.StatusCode != 200 || len(catRes["endpoints"].([]any)) < 30 {
+		t.Fatalf("expected 30+ documented endpoints in catalog, got %d %v", resp.StatusCode, catRes)
+	}
+
+	resp, oaRes := doReq(t, "GET", ts.URL+"/api/v1/docs/openapi.json", "", "", nil)
+	if resp.StatusCode != 200 || oaRes["openapi"] != "3.1.0" {
+		t.Fatalf("openapi 3.1 failed: %d %v", resp.StatusCode, oaRes)
+	}
+
+	pdfResp, err := http.Get(ts.URL + "/api/v1/docs/pdf")
+	if err != nil {
+		t.Fatalf("GET /api/v1/docs/pdf failed: %v", err)
+	}
+	defer pdfResp.Body.Close()
+	pdfBytes, _ := io.ReadAll(pdfResp.Body)
+	if pdfResp.StatusCode != 200 || !strings.Contains(pdfResp.Header.Get("Content-Type"), "application/pdf") {
+		t.Fatalf("expected application/pdf 200, got %d %s", pdfResp.StatusCode, pdfResp.Header.Get("Content-Type"))
+	}
+	if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) || len(pdfBytes) < 10000 {
+		t.Fatalf("expected valid multi-page PDF (>10KB), got %d bytes", len(pdfBytes))
+	}
+
+	mdResp, err := http.Get(ts.URL + "/api/v1/docs/markdown")
+	if err != nil {
+		t.Fatalf("GET /api/v1/docs/markdown failed: %v", err)
+	}
+	defer mdResp.Body.Close()
+	mdBytes, _ := io.ReadAll(mdResp.Body)
+	if mdResp.StatusCode != 200 || !strings.Contains(string(mdBytes), "/api/v1/otp/send") {
+		t.Fatalf("markdown docs invalid: %d", mdResp.StatusCode)
+	}
 }

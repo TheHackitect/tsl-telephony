@@ -1,5 +1,11 @@
 # Changelog — TSL Telephony
 
+## [1.0.1] — 2026-12-27
+### Added
+- **Official Full API Reference View**: View all 36 REST & WebSocket endpoints at once with instant search, category filter pills, quick directory index table, full parameter tables, request/response JSON examples, error codes, and 1-click jump to the Interactive Playground.
+- **Official Downloadable PDF Documentation (`GET /api/v1/docs/pdf`)**: Server-generated, multi-page styled PDF developer manual featuring cover page, table of contents, auth/scopes/rate-limits, 6 routing strategies, OTP auto-deletion architecture, SDK quickstarts, full endpoint directory + per-endpoint parameter tables & JSON examples, webhook HMAC verification, and HTTP error reference.
+- **OpenAPI 3.1.0 JSON (`GET /api/v1/docs/openapi.json`) & Markdown Export (`GET /api/v1/docs/markdown`)**: 1-click download directly from the Web Portal for Postman, Insomnia, Swagger, and developer workflows.
+
 ## [1.0.0] — 2026-12-27
 Initial production release of **TSL Telephony** by **Thehackitect Solutions Limited** (`https://tslweb.site`).
 

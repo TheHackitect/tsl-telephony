@@ -3,6 +3,7 @@ module github.com/TheHackitect/tsl-telephony/server
 go 1.22
 
 require (
+	github.com/go-pdf/fpdf v0.9.0
 	github.com/golang-jwt/jwt/v5 v5.2.1
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3

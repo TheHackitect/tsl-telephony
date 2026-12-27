@@ -92,9 +92,13 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) registerRoutes() {
-	// Health, Updates & Auth
+	// Health, Updates, Official Docs (OpenAPI / PDF / Markdown) & Auth
 	s.mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/v1/updates/latest", s.handleLatestRelease)
+	s.mux.HandleFunc("GET /api/v1/docs/catalog", s.handleDocsCatalog)
+	s.mux.HandleFunc("GET /api/v1/docs/openapi.json", s.handleDocsOpenAPI)
+	s.mux.HandleFunc("GET /api/v1/docs/pdf", s.handleDocsPDF)
+	s.mux.HandleFunc("GET /api/v1/docs/markdown", s.handleDocsMarkdown)
 	s.mux.HandleFunc("GET /api/v1/auth/setup-status", s.handleSetupStatus)
 	s.mux.HandleFunc("POST /api/v1/auth/setup", s.handleInitialSetup)
 	s.mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)

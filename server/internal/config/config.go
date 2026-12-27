@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const AppVersion = "1.0.0"
+const AppVersion = "1.0.1"
 
 type Config struct {
 	BindAddr            string
