@@ -1,0 +1,35 @@
+appId: site.tslweb.telephony.desktop
+productName: TSL-Telephony-Desktop
+copyright: Copyright © 2026 Thehackitect Solutions Limited (https://tslweb.site)
+npmRebuild: false
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+extraResources:
+  - from: ../web/dist
+    to: web-dist
+  - from: resources/server-bin
+    to: server-bin
+linux:
+  executableName: tsl-telephony-desktop
+  artifactName: tsl-telephony-desktop-${version}-${arch}.${ext}
+  desktop:
+    entry:
+      Name: TSL Telephony Desktop
+      Comment: TSL Telephony Multi-SIM SMS Gateway & Automated VPS Deployer — Thehackitect Solutions Limited
+  target:
+    - AppImage
+    - deb
+  category: Utility
+  maintainer: Thehackitect Solutions Limited <dev@tslweb.site>
+deb:
+  afterInstall: build/after-install.sh
+win:
+  target:
+    - nsis
+mac:
+  target:
+    - dmg
+  category: public.app-category.utilities

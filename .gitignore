@@ -1,0 +1,44 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+*.iml
+
+# Secrets & Databases
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+keystore.properties
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Node / Web / Desktop
+node_modules/
+web/dist/
+desktop/dist/
+desktop/release/
+desktop/resources/server-bin/
+*.tsbuildinfo
+
+# Go
+server/bin/
+server/webdist/dist/*
+!server/webdist/dist/index.html
+coverage.out
+
+# Android / Gradle
+android-client/.gradle/
+android-client/build/
+android-client/app/build/
+android-client/local.properties
+*.apk
+*.aab
+*.dex

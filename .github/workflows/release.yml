@@ -1,0 +1,152 @@
+name: Release — TSL Telephony Multi-Platform Ecosystem
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-server:
+    name: Build Linux Server Binaries (amd64 & arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Build Embedded Web Admin Portal
+        working-directory: web
+        run: |
+          pnpm install
+          pnpm build
+          rm -rf ../server/webdist/dist/*
+          cp -r dist/* ../server/webdist/dist/
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Test & Cross-Compile Server
+        working-directory: server
+        run: |
+          go test -v -race ./...
+          mkdir -p ../release-assets/server-bin
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../release-assets/server-bin/tsl-telephony-server-linux-amd64 ./cmd/telephony-server
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o ../release-assets/server-bin/tsl-telephony-server-linux-arm64 ./cmd/telephony-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-binaries
+          path: |
+            release-assets/server-bin/*
+            web/dist
+
+  build-android:
+    name: Build Signed Android Telephony Gateway APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Decode Release Keystore & Build Signed APK
+        working-directory: android-client
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          TELEPHONY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TELEPHONY_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TELEPHONY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.jks
+            export TELEPHONY_KEYSTORE_PATH="$(pwd)/release.jks"
+          fi
+          gradle testDebugUnitTest assembleRelease --no-daemon
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p ../apk-out
+          cp app/build/outputs/apk/release/*.apk "../apk-out/tsl-telephony-client-${TAG}.apk"
+          rm -f release.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: apk-out/*.apk
+
+  build-desktop:
+    name: Package Desktop Admin & VPS Deployer (${{ matrix.os }})
+    needs: build-server
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            cmd: pnpm package:linux
+            pattern: desktop/release/*.AppImage,desktop/release/*.deb
+          - os: windows-latest
+            cmd: pnpm package:win
+            pattern: desktop/release/*.exe
+          - os: macos-latest
+            cmd: pnpm package:mac
+            pattern: desktop/release/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-binaries
+          path: downloaded
+      - name: Prepare Embedded Web & Server Binaries
+        shell: bash
+        run: |
+          mkdir -p web/dist desktop/resources/server-bin
+          cp -r downloaded/web/dist/* web/dist/
+          cp -r downloaded/release-assets/server-bin/* desktop/resources/server-bin/
+          chmod +x desktop/build/after-install.sh || true
+      - name: Test & Package Desktop App
+        working-directory: desktop
+        run: |
+          pnpm install
+          pnpm test
+          ${{ matrix.cmd }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+            desktop/release/*.exe
+            desktop/release/*.dmg
+          if-no-files-found: ignore
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-server, build-android, build-desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+      - name: Collect Release Assets & SHA256 Checksums
+        run: |
+          mkdir -p dist-release
+          find all-artifacts -type f \( -name "tsl-telephony-server-*" -o -name "*.apk" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.exe" -o -name "*.dmg" \) -exec cp {} dist-release/ \;
+          (cd dist-release && sha256sum * > SHA256SUMS.txt)
+          ls -lh dist-release
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist-release/*
